@@ -1,11 +1,25 @@
 <#-- Phone approval's own page, for themes without one (a theme's login-phone-approval.ftl wins).
-     The number to pick on the phone, checked every two seconds: a POST of poll answers {done, action} without
-     moving the sign-in on and hands back a fresh action URL; once done the form is sent for real. -->
+     Waiting: the number to pick on the phone, checked every two seconds; a POST of poll answers {done, action}
+     without moving the sign-in on and hands back a fresh action URL; once done the form is sent for real.
+     Timed out (approvalTimedOut): Send again (resend) or the next step (skip). -->
 <#import "template.ftl" as layout>
 <@layout.registrationLayout displayMessage=false; section>
     <#if section = "header">
-        Approve on your phone
+        <#if approvalTimedOut?? && approvalTimedOut>We didn't hear from your phone<#else>Approve on your phone</#if>
     <#elseif section = "form">
+        <#if approvalTimedOut?? && approvalTimedOut>
+            <p>The sign-in request expired before it was answered. Send it again, or sign in another way.</p>
+            <form action="${url.loginAction}" method="post">
+                <input type="hidden" name="resend" value="true"/>
+                <input class="${properties.kcButtonClass!} ${properties.kcButtonPrimaryClass!}" type="submit" value="Send again"/>
+            </form>
+            <#if approvalCanSkip?? && approvalCanSkip>
+                <form action="${url.loginAction}" method="post">
+                    <input type="hidden" name="skip" value="true"/>
+                    <button type="submit" class="${properties.kcButtonClass!} ${properties.kcButtonDefaultClass!}">Sign in another way</button>
+                </form>
+            </#if>
+        <#else>
         <p>Open the notification on your phone and tap this number.</p>
         <p id="approval-number" style="font-size:3rem;font-weight:600;text-align:center;letter-spacing:.06em;margin:1rem 0">${approvalNumber!""}</p>
         <p role="status" aria-live="polite" style="text-align:center">Waiting for your phone…</p>
@@ -42,5 +56,6 @@
             setTimeout(check, 2000);
         })();
         </script>
+        </#if>
     </#if>
 </@layout.registrationLayout>

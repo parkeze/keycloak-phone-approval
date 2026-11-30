@@ -159,7 +159,8 @@ number they do not have. Keycloak treats an `approve` with any other number as a
 | Create failed in any way, or `{id: null, phones: 0}` | fallback (the backend may have pushed) |
 | Approved with the number shown | signs in and skips the step it stands in for |
 | Denied, or approved with another number | `LOGIN_ERROR` event `phone_approval_denied`, cooldown, fallback |
-| Expired, cancelled, answered without a result, unread while waiting, "another way", 65 s without an answer | fallback |
+| Expired, or 65 s without an answer (a real timeout) | the timed-out page: **Send again** (a new request, under every limit below) or the fallback; with **when the phone does not answer** = `fallback`, the fallback at once |
+| Cancelled, answered without a result, unread while waiting, "another way" | fallback |
 
 **Fallback** is the step the authenticator stands in for (the OTP, or a code by text or email). When the
 execution's **fallback credential** names a type (default `otp`) and the person has no credential of that type,

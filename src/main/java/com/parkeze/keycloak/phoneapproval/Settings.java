@@ -7,7 +7,7 @@ import java.util.Map;
 
 /** The execution's configuration (Authentication › the step's ⚙). Every realm configures its own. */
 record Settings(String backendUrl, String serviceClient, String audience, String tokenIssuer, String fallbackCredential,
-                boolean requireBackend, int maxRequests, int denyCooldownMinutes) {
+                boolean requireBackend, int maxRequests, int denyCooldownMinutes, boolean offerOnNoAnswer) {
 
     static final String BACKEND_URL = "backendUrl";
     static final String SERVICE_CLIENT = "serviceClient";
@@ -17,6 +17,7 @@ record Settings(String backendUrl, String serviceClient, String audience, String
     static final String REQUIRE_BACKEND = "requireBackend";
     static final String MAX_REQUESTS = "maxRequestsPer15Minutes";
     static final String DENY_COOLDOWN = "denyCooldownMinutes";
+    static final String ON_NO_ANSWER = "onNoAnswer";
 
     static final String DEFAULT_SERVICE_CLIENT = "phone-approval";
     static final String DEFAULT_FALLBACK = "otp";
@@ -37,7 +38,10 @@ record Settings(String backendUrl, String serviceClient, String audience, String
                 // On unless turned off: a backend that cannot be reached is then a fallback (or a refusal), not a pass.
                 !"false".equalsIgnoreCase(trim(c.get(REQUIRE_BACKEND))),
                 number(c.get(MAX_REQUESTS), DEFAULT_MAX_REQUESTS),
-                number(c.get(DENY_COOLDOWN), DEFAULT_DENY_COOLDOWN));
+                number(c.get(DENY_COOLDOWN), DEFAULT_DENY_COOLDOWN),
+                // offer (default): a timed-out request shows "we didn't hear from your phone" with Send again;
+                // fallback: go straight to the next step, as before.
+                !"fallback".equalsIgnoreCase(trim(c.get(ON_NO_ANSWER))));
     }
 
     /** A backend URL is set: the realm means the step to run. Without one it passes everyone through. */

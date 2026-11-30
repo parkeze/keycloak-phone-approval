@@ -56,9 +56,14 @@ public class PhoneApprovalAuthenticator implements Authenticator {
     private static final Logger LOG = Logger.getLogger(PhoneApprovalAuthenticator.class);
     private static final Random RANDOM = new SecureRandom();
 
-    enum Outcome { APPROVED, PENDING, DENIED, NO_ANSWER }
+    /** EXPIRED: the request ran out its life unanswered (the backend's expired, or Keycloak's own clock). */
+    enum Outcome { APPROVED, PENDING, DENIED, EXPIRED, NO_ANSWER }
 
-    enum Next { SIGNED_IN, FALLBACK, REFUSE, WAIT }
+    /** OFFER: the "we didn't hear from your phone" page, with Send again and the fallback. */
+    enum Next { SIGNED_IN, FALLBACK, REFUSE, WAIT, OFFER }
+
+    /** Set while the timed-out page is showing: no request is pending, Send again may start one. */
+    static final String TIMED_OUT_NOTE = "phone-approval.timed-out";
 
     @Override
     public void authenticate(AuthenticationFlowContext context) {
@@ -67,6 +72,16 @@ public class PhoneApprovalAuthenticator implements Authenticator {
             context.challenge(page(context));
             return;
         }
+        if (auth.getAuthNote(TIMED_OUT_NOTE) != null) { // reloaded after a timeout: the same choice
+            context.challenge(page(context));
+            return;
+        }
+        start(context);
+    }
+
+    /** Asks for the person's phones and, if any, creates a request and shows its page. */
+    private static void start(AuthenticationFlowContext context) {
+        AuthenticationSessionModel auth = context.getAuthenticationSession();
         UserModel user = context.getUser();
         Settings settings = Settings.of(context.getAuthenticatorConfig());
         if (user == null || !settings.configured()) {
@@ -176,6 +191,19 @@ public class PhoneApprovalAuthenticator implements Authenticator {
         String id = auth.getAuthNote(REQUEST_NOTE);
         MultivaluedMap<String, String> form = context.getHttpRequest().getDecodedFormParameters();
         boolean poll = form.containsKey("poll");
+        if (id == null && auth.getAuthNote(TIMED_OUT_NOTE) != null && !poll) { // the timed-out page's choice
+            if (form.containsKey("resend")) {
+                auth.removeAuthNote(TIMED_OUT_NOTE);
+                LOG.infof("phone approval for user %s: send again", context.getUser().getId());
+                start(context); // the limits, the cooldown and one request in flight apply as to any request
+            } else if (form.containsKey("skip")) {
+                auth.removeAuthNote(TIMED_OUT_NOTE);
+                finish(context, Outcome.NO_ANSWER, null);
+            } else {
+                context.challenge(page(context));
+            }
+            return;
+        }
         if (id == null) { // nothing pending in this session: start over rather than pass
             context.resetFlow();
             return;
@@ -198,7 +226,7 @@ public class PhoneApprovalAuthenticator implements Authenticator {
                 LOG.warnf("phone approval %s unread: %s", id, e.getMessage());
                 outcome = poll ? Outcome.PENDING : Outcome.NO_ANSWER;
             }
-            if (outcome == Outcome.PENDING && expired(auth)) outcome = Outcome.NO_ANSWER; // Keycloak's own clock too
+            if (outcome == Outcome.PENDING && expired(auth)) outcome = Outcome.EXPIRED; // Keycloak's own clock too
             if (outcome != Outcome.PENDING) {
                 // Recorded when first read, by the poll or the submit, so a browser that stops here still leaves it.
                 auth.setAuthNote(OUTCOME_NOTE, id + ":" + outcome.name());
@@ -233,8 +261,14 @@ public class PhoneApprovalAuthenticator implements Authenticator {
     private static void finish(AuthenticationFlowContext context, Outcome outcome, String refusal) {
         AuthenticationSessionModel auth = context.getAuthenticationSession();
         String user = context.getUser() == null ? "?" : context.getUser().getId();
-        switch (next(outcome, hasFallback(context))) {
+        switch (next(outcome, hasFallback(context), Settings.of(context.getAuthenticatorConfig()).offerOnNoAnswer())) {
             case WAIT -> context.challenge(page(context));
+            case OFFER -> {
+                clear(auth);
+                auth.setAuthNote(TIMED_OUT_NOTE, "true");
+                LOG.infof("phone approval for user %s: no answer in time, offering to send again", user);
+                context.challenge(page(context));
+            }
             case SIGNED_IN -> {
                 clear(auth);
                 auth.setAuthNote(APPROVED_NOTE, context.getUser().getId()); // good for this person only
@@ -257,11 +291,13 @@ public class PhoneApprovalAuthenticator implements Authenticator {
         }
     }
 
-    /** Where a final answer leads. Nothing but an approval ever signs in here. */
-    static Next next(Outcome outcome, boolean hasFallback) {
+    /** Where a final answer leads. Nothing but an approval ever signs in here. A real timeout offers to send again
+     * (unless the realm set onNoAnswer to fallback); every other way of not being approved falls back at once. */
+    static Next next(Outcome outcome, boolean hasFallback, boolean offerOnNoAnswer) {
         return switch (outcome) {
             case APPROVED -> Next.SIGNED_IN;
             case PENDING -> Next.WAIT;
+            case EXPIRED -> offerOnNoAnswer ? Next.OFFER : hasFallback ? Next.FALLBACK : Next.REFUSE;
             case DENIED, NO_ANSWER -> hasFallback ? Next.FALLBACK : Next.REFUSE;
         };
     }
@@ -281,7 +317,9 @@ public class PhoneApprovalAuthenticator implements Authenticator {
                 // A number the browser did not show: someone else's sign-in, or a guess. Never an approval.
                 return number.isIntegralNumber() && number.canConvertToInt() && number.intValue() == shown
                         ? Outcome.APPROVED : Outcome.DENIED;
-            default: // expired, cancelled, anything unknown
+            case "expired":
+                return Outcome.EXPIRED;
+            default: // cancelled, anything unknown
                 return Outcome.NO_ANSWER;
         }
     }
@@ -339,6 +377,7 @@ public class PhoneApprovalAuthenticator implements Authenticator {
                 .setAttribute("approvalNumber", context.getAuthenticationSession().getAuthNote(NUMBER_NOTE))
                 .setAttribute("approvalCanSkip", hasFallback(context))
                 .setAttribute("approvalTtl", TTL_S)
+                .setAttribute("approvalTimedOut", context.getAuthenticationSession().getAuthNote(TIMED_OUT_NOTE) != null)
                 .createForm(TEMPLATE);
     }
 
@@ -354,6 +393,7 @@ public class PhoneApprovalAuthenticator implements Authenticator {
         auth.removeAuthNote(NUMBER_NOTE);
         auth.removeAuthNote(CREATED_NOTE);
         auth.removeAuthNote(OUTCOME_NOTE);
+        auth.removeAuthNote(TIMED_OUT_NOTE);
     }
 
     private static String join(String a, String b) {

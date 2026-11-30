@@ -39,7 +39,7 @@ class PhoneApprovalAuthenticatorTest {
         assertEquals(NO_ANSWER, of("{\"status\":\"answered\",\"result\":null}", 42));
         assertEquals(NO_ANSWER, of("{\"status\":\"answered\",\"result\":\"approve\"}", 42));
         assertEquals(NO_ANSWER, of("{\"status\":\"answered\",\"result\":{\"decision\":\"APPROVE\",\"number\":42}}", 42));
-        assertEquals(NO_ANSWER, of("{\"status\":\"expired\"}", 42));
+        assertEquals(EXPIRED, of("{\"status\":\"expired\"}", 42));
         assertEquals(NO_ANSWER, of("{\"status\":\"cancelled\"}", 42));
         assertEquals(NO_ANSWER, of("{\"status\":\"approved\"}", 42));
         assertEquals(NO_ANSWER, of("{}", 42));
@@ -49,16 +49,23 @@ class PhoneApprovalAuthenticatorTest {
     void onlyAnApprovalSignsIn() {
         for (var o : PhoneApprovalAuthenticator.Outcome.values()) {
             for (boolean fallback : new boolean[] {true, false}) {
-                Next n = next(o, fallback);
-                assertEquals(o == APPROVED, n == Next.SIGNED_IN, o + " fallback=" + fallback);
+                for (boolean offer : new boolean[] {true, false}) {
+                    Next n = next(o, fallback, offer);
+                    assertEquals(o == APPROVED, n == Next.SIGNED_IN, o + " fallback=" + fallback + " offer=" + offer);
+                }
             }
         }
         // Without a step to fall back to, a deny or no answer refuses rather than passing on the password alone.
-        assertEquals(Next.REFUSE, next(DENIED, false));
-        assertEquals(Next.REFUSE, next(NO_ANSWER, false));
-        assertEquals(Next.FALLBACK, next(DENIED, true));
-        assertEquals(Next.FALLBACK, next(NO_ANSWER, true));
-        assertEquals(Next.WAIT, next(PENDING, false));
+        assertEquals(Next.REFUSE, next(DENIED, false, true));
+        assertEquals(Next.REFUSE, next(NO_ANSWER, false, true));
+        assertEquals(Next.FALLBACK, next(DENIED, true, true));
+        assertEquals(Next.FALLBACK, next(NO_ANSWER, true, true));
+        assertEquals(Next.WAIT, next(PENDING, false, true));
+        // Only a real timeout offers to send again; a deny or anything else never does.
+        assertEquals(Next.OFFER, next(EXPIRED, true, true));
+        assertEquals(Next.OFFER, next(EXPIRED, false, true));
+        assertEquals(Next.FALLBACK, next(EXPIRED, true, false));
+        assertEquals(Next.REFUSE, next(EXPIRED, false, false));
     }
 
     @Test
@@ -73,6 +80,7 @@ class PhoneApprovalAuthenticatorTest {
         assertEquals("phone-approval", s.serviceClient());
         assertEquals("otp", s.fallbackCredential());
         assertTrue(s.requireBackend()); // secure by default
+        assertTrue(s.offerOnNoAnswer()); // a timeout offers Send again by default
         assertEquals(5, s.maxRequests());
         // A backend URL without an issuer or an audience, or over http, is configured but incomplete: it fails
         // closed, it is never silently off. Neither is ever taken from the request.
@@ -84,7 +92,8 @@ class PhoneApprovalAuthenticatorTest {
         config.setConfig(Map.of(Settings.BACKEND_URL, "http://backend.example", Settings.AUDIENCE, "b", Settings.TOKEN_ISSUER, "https://a/realms/r"));
         assertTrue(Settings.of(config).configured());
         assertFalse(Settings.of(config).complete());
-        config.setConfig(Map.of(Settings.FALLBACK_CREDENTIAL, "", Settings.MAX_REQUESTS, "x", Settings.REQUIRE_BACKEND, "false"));
+        config.setConfig(Map.of(Settings.FALLBACK_CREDENTIAL, "", Settings.MAX_REQUESTS, "x", Settings.REQUIRE_BACKEND, "false",
+                Settings.ON_NO_ANSWER, "fallback"));
         s = Settings.of(config);
         assertEquals("", s.fallbackCredential()); // present and blank (as an API can store it): no credential needed
         // Keycloak drops an empty value when the admin console saves, so "none" is how to say it there.
@@ -96,6 +105,7 @@ class PhoneApprovalAuthenticatorTest {
         assertEquals("otp", Settings.of(config).fallbackCredential()); // missing: the default
         assertEquals(5, s.maxRequests());
         assertFalse(s.requireBackend());
+        assertFalse(s.offerOnNoAnswer());
     }
 
     @Test

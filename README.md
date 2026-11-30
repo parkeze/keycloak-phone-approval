@@ -23,7 +23,7 @@ Keycloak 26.8 (Java 17). Take `keycloak-phone-approval.jar` from a [release](htt
 
 ```dockerfile
 ADD --checksum=sha256:<from the release> \
-    https://github.com/parkeze/keycloak-phone-approval/releases/download/v0.1.2/keycloak-phone-approval.jar \
+    https://github.com/parkeze/keycloak-phone-approval/releases/download/v0.1.3/keycloak-phone-approval.jar \
     /opt/keycloak/providers/
 ```
 
@@ -54,17 +54,19 @@ Keycloak drops an empty value when it saves, and the default, `otp`, applies.
 | Token issuer | required | the `iss` your backend checks; never taken from the request |
 | Require the backend | on | an unreachable backend leads to the fallback, or a refusal without one. Off: such a person passes as if the step were not there (availability over security; see the threat model) |
 | Fallback credential | `otp` | credential type the next step needs; a person without it is refused on a deny or no answer. `none`: the next step needs nothing and is always available |
+| When the phone does not answer | `offer` | `offer`: after a request runs out, the page says so and offers **Send again** (a new request, under the same limits) or the next step, as Microsoft Authenticator, Duo and Okta Verify do. `fallback`: go to the next step at once |
 | Requests per 15 minutes | 5 | per person |
 | Cooldown after a deny (minutes) | 10 | |
 
 The jar carries a plain `login-phone-approval.ftl`; a theme overrides it with its own page of that name. The page
-gets `approvalNumber`, `approvalCanSkip` and `approvalTtl`, and checks every two seconds by posting `poll=true` to
+gets `approvalNumber`, `approvalCanSkip`, `approvalTtl` and `approvalTimedOut` (the timed-out state, whose Send
+again posts `resend=true` and whose other way posts `skip=true`), and checks every two seconds by posting `poll=true` to
 `url.loginAction`, which answers `{"done": bool, "action": "<next action URL>"}`.
 
 ## Apps
 
 ```swift
-.package(url: "https://github.com/parkeze/keycloak-phone-approval", from: "0.1.2")
+.package(url: "https://github.com/parkeze/keycloak-phone-approval", from: "0.1.3")
 
 let key = DeviceKey(service: "com.example.app.key")
 let spki = try key.createKey()          // after a full sign-in only: register it with your backend

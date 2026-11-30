@@ -33,6 +33,8 @@ Sending approvals until the person taps one to make them stop.
   when that same request is read). One request in flight per person, claimed atomically before it is created and
   kept until it is read or 65 s pass (choosing "another way" does not release it): while it waits, the next
   sign-in falls back, so two sign-ins started together cannot leave one unrecorded and pushes do not stack.
+- **Send again** after a timeout makes a new request under the same limit, cooldown and one-in-flight rule; only a
+  real timeout offers it, never a deny or a limit.
 - In a flow after the password, only A1 can trigger a request at all.
 - The backend should enforce its own limit and cooldown (protocol.md, Timing): it sees every answer first, even one
   no browser ever reads.
