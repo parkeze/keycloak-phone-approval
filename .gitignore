@@ -1,0 +1,5 @@
+target/
+.build/
+.swiftpm/
+*.xcodeproj/
+Package.resolved.bak

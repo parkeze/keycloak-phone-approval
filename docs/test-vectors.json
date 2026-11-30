@@ -1,0 +1,21 @@
+{
+  "publicKeySPKI": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4MaF2woVIceD1dToqFdkTW9NVX7q2Tp2vpILXZAe6WSg7Hyv/Q76Ng+beo4Raf0pcOxYMqb6mU1hoNdPt32lug==",
+  "cases": [
+    {
+      "context": "example-approve",
+      "requestId": "6f1d2c3a-0b4e-4f6a-9c1d-2e3f4a5b6c7d",
+      "decision": "approve",
+      "number": 42,
+      "bytesUtf8": "example-approve\n6f1d2c3a-0b4e-4f6a-9c1d-2e3f4a5b6c7d\napprove\n42",
+      "signature": "MEQCIFCl0KQ+d8BtAkLpd4cLtC9L8VnH3fjf9VT2+wSDks+CAiAMlNGGF4m7+fpjUPENQ/8Ugyy1V0/400knrv+LDxrj+Q=="
+    },
+    {
+      "context": "example-approve",
+      "requestId": "6f1d2c3a-0b4e-4f6a-9c1d-2e3f4a5b6c7d",
+      "decision": "deny",
+      "number": 0,
+      "bytesUtf8": "example-approve\n6f1d2c3a-0b4e-4f6a-9c1d-2e3f4a5b6c7d\ndeny\n0",
+      "signature": "MEUCIDynHb/ksUs+tnoeZA7CUk9r0zBDbrFFeKJW7jYZyabnAiEAgUmwptzEJZ/K/++fyu/xXkD7oR/B2+uCsZ/DKnCa4o0="
+    }
+  ]
+}

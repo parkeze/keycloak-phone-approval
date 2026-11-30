@@ -1,0 +1,47 @@
+# A version tag (v1.2.3, matching the pom's version) builds and tests both halves, then attaches the authenticator
+# and its SHA-256 to a GitHub release. Building runs with a read-only token and no cache; only the last job, which
+# runs no build tools, can write.
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: {distribution: temurin, java-version: '17'}
+      - name: The tag is the pom's version
+        run: |
+          version=$(mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME is not v$version"; exit 1; }
+      - run: mvn -B verify
+      - run: cd target && sha256sum keycloak-phone-approval.jar > keycloak-phone-approval.jar.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: jar
+          path: target/keycloak-phone-approval.jar*
+  swift:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - run: swift test
+  release:
+    needs: [build, swift]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: {name: jar}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$REPO" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes \
+            keycloak-phone-approval.jar keycloak-phone-approval.jar.sha256
