@@ -20,6 +20,9 @@ record Settings(String backendUrl, String serviceClient, String audience, String
 
     static final String DEFAULT_SERVICE_CLIENT = "phone-approval";
     static final String DEFAULT_FALLBACK = "otp";
+    /** The step after this one needs no credential (a code by text or email is always there). Keycloak drops an
+     * empty config value on save, so "empty" cannot be configured; this word can. */
+    static final String NO_CREDENTIAL = "none";
     static final int DEFAULT_MAX_REQUESTS = 5;
     static final int DEFAULT_DENY_COOLDOWN = 10;
 
@@ -30,8 +33,7 @@ record Settings(String backendUrl, String serviceClient, String audience, String
                 orElse(trim(c.get(SERVICE_CLIENT)), DEFAULT_SERVICE_CLIENT),
                 trim(c.get(AUDIENCE)),
                 trim(c.get(TOKEN_ISSUER)),
-                // Present but empty: the step after this one is always available (a code by text or email).
-                c.containsKey(FALLBACK_CREDENTIAL) ? orElse(trim(c.get(FALLBACK_CREDENTIAL)), "") : DEFAULT_FALLBACK,
+                fallback(c),
                 // On unless turned off: a backend that cannot be reached is then a fallback (or a refusal), not a pass.
                 !"false".equalsIgnoreCase(trim(c.get(REQUIRE_BACKEND))),
                 number(c.get(MAX_REQUESTS), DEFAULT_MAX_REQUESTS),
@@ -63,6 +65,13 @@ record Settings(String backendUrl, String serviceClient, String audience, String
         } catch (IllegalArgumentException e) {
             return false;
         }
+    }
+
+    /** The credential type the next step needs, or "" when it needs none. Missing means the default, otp. */
+    private static String fallback(Map<String, String> c) {
+        if (!c.containsKey(FALLBACK_CREDENTIAL)) return DEFAULT_FALLBACK;
+        String v = trim(c.get(FALLBACK_CREDENTIAL));
+        return v == null || NO_CREDENTIAL.equalsIgnoreCase(v) ? "" : v;
     }
 
     private static String trim(String s) {

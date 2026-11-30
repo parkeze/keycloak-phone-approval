@@ -86,7 +86,14 @@ class PhoneApprovalAuthenticatorTest {
         assertFalse(Settings.of(config).complete());
         config.setConfig(Map.of(Settings.FALLBACK_CREDENTIAL, "", Settings.MAX_REQUESTS, "x", Settings.REQUIRE_BACKEND, "false"));
         s = Settings.of(config);
-        assertEquals("", s.fallbackCredential()); // present and empty: the next step is always there
+        assertEquals("", s.fallbackCredential()); // present and blank (as an API can store it): no credential needed
+        // Keycloak drops an empty value when the admin console saves, so "none" is how to say it there.
+        config.setConfig(Map.of(Settings.FALLBACK_CREDENTIAL, "none"));
+        assertEquals("", Settings.of(config).fallbackCredential());
+        config.setConfig(Map.of(Settings.FALLBACK_CREDENTIAL, "otp"));
+        assertEquals("otp", Settings.of(config).fallbackCredential());
+        config.setConfig(Map.of(Settings.BACKEND_URL, "https://b.example"));
+        assertEquals("otp", Settings.of(config).fallbackCredential()); // missing: the default
         assertEquals(5, s.maxRequests());
         assertFalse(s.requireBackend());
     }

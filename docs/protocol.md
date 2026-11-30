@@ -162,8 +162,9 @@ number they do not have. Keycloak treats an `approve` with any other number as a
 | Expired, cancelled, answered without a result, unread while waiting, "another way", 65 s without an answer | fallback |
 
 **Fallback** is the step the authenticator stands in for (the OTP, or a code by text or email). When the
-execution's **fallback credential** is set (default `otp`) and the person has no credential of that type, there is
-nothing to fall back to and the sign-in is refused instead.
+execution's **fallback credential** names a type (default `otp`) and the person has no credential of that type,
+there is nothing to fall back to and the sign-in is refused instead. `none` means the next step needs no
+credential (a code by text or email), so there is always a fallback.
 
 A deny is recorded when Keycloak first reads it, by the page's poll or the form's submit. A browser that never asks
 again still leaves its request behind: Keycloak keeps each person's last request id and the number its page showed

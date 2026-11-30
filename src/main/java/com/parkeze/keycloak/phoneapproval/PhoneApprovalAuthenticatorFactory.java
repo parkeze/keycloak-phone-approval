@@ -35,7 +35,7 @@ public class PhoneApprovalAuthenticatorFactory implements AuthenticatorFactory {
             .add()
             .property().name(Settings.FALLBACK_CREDENTIAL).label("Fallback credential").type(ProviderConfigProperty.STRING_TYPE)
             .defaultValue(Settings.DEFAULT_FALLBACK)
-            .helpText("Credential type the step after this one needs (otp). Empty: that step is always available, such as a code by text or email. Without a fallback, a deny or no answer refuses the sign-in.")
+            .helpText("Credential type the step after this one needs (otp). none: that step needs no credential and is always available, such as a code by text or email. A person without it is refused on a deny or no answer.")
             .add()
             .property().name(Settings.MAX_REQUESTS).label("Requests per 15 minutes").type(ProviderConfigProperty.STRING_TYPE)
             .defaultValue(String.valueOf(Settings.DEFAULT_MAX_REQUESTS))
